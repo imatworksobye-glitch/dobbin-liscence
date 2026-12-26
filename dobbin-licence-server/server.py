@@ -30,10 +30,32 @@ if not SECRET:
     if not os.path.exists(p):
         open(p,"w").write(SECRET);os.chmod(p,0o600)
 PG=bool(DATABASE_URL)
-PACKAGES={"file":("File",15),"custom":("Custom",30),"in_home":("In-Home",100)}
+PACKAGES={"file":("File",15),"custom":("Custom",30)}
 STATUSES={"new","contacted","paid","done","cancelled"}
 EMAIL_RE=re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _hits={};_hits_lock=threading.Lock()
+# Calendar pairing: in-memory ONLY, never DB/disk. 10-min expiry, one-time.
+_pair={};_pair_lock=threading.Lock();PAIR_TTL=600
+def pair_cleanup(now=None):
+    now=now or time.time()
+    with _pair_lock:
+        for k in [k for k,v in _pair.items() if v["exp"]<now]: del _pair[k]
+def valid_ical(raw):
+    u=str(raw or "").strip()
+    if u.lower().startswith("webcal://"): u="https://"+u[9:]
+    if len(u)>2000 or any(c.isspace() for c in u): return None
+    if "@" in u and "/" not in u and ":" not in u:
+        from urllib.parse import quote
+        return "https://calendar.google.com/calendar/ical/"+quote(u,safe="")+"/public/basic.ics"
+    try:
+        from urllib.parse import urlparse as _up
+        x=_up(u)
+    except Exception: return None
+    if x.scheme!="https" or not x.hostname: return None
+    if x.hostname=="calendar.google.com" or x.path.lower().endswith(".ics") or "/ical/" in x.path:
+        return u
+    return None
+
 
 def db():
     real="DOUBLE PRECISION" if PG else "REAL"
@@ -52,7 +74,7 @@ def q(sql): return sql.replace("?","%s") if PG else sql
 def h(code): return hashlib.sha256(code.strip().upper().encode()).hexdigest()
 def token(code,dev): return hmac.new(SECRET.encode(),f"{h(code)}:{dev}".encode(),hashlib.sha256).hexdigest()
 def make_code():
-    a="ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+    a="ABCDEFGHJKMNPQRSTUVWXYZ"
     return "DOBB-"+"-".join("".join(secrets.choice(a) for _ in range(4)) for _ in range(3))
 def make_order_id():
     a="ABCDEFGHJKMNPQRSTUVWXYZ23456789"
@@ -148,10 +170,11 @@ class H(BaseHTTPRequestHandler):
                 self.sendj({"ok":True,"service":"dobbin-licence","storage":"postgres" if PG else "sqlite","persistent":PG,
                             "secret_configured":bool(os.environ.get("LICENCE_SECRET")),"admin_configured":bool(ADMIN_TOKEN),
                             "owner_password_configured":bool(OWNER_PASSWORD_HASH),
-                            "orders":True,"email_configured":smtp_configured()})
+                            "orders":True,"email_configured":smtp_configured(),"calendar_pair":True})
             except Exception as e:self.sendj({"ok":False,"error":type(e).__name__},500)
         elif self.route in ("/order","/orders"):self.send_html_file("order.html")
         elif self.route in ("/owner","/admin"):self.send_html_file("owner.html")
+        elif self.route in ("/calendar/link","/c"):self.send_html_file("calendar_pair.html")
         elif self.route=="/admin/orders":
             if not self.owner_ok():return self.sendj({"ok":False,"error":"unauthorized"},401)
             status=(parse_qs(urlparse(self.path).query).get("status") or [""])[0]
@@ -209,6 +232,29 @@ class H(BaseHTTPRequestHandler):
         try:d=json.loads(self.rfile.read(int(self.headers.get("Content-Length",0))) or b"{}")
         except Exception:return self.sendj({"ok":False,"error":"bad json"},400)
         if not isinstance(d,dict):return self.sendj({"ok":False,"error":"bad json"},400)
+        if self.route=="/calendar/pair/start":
+            if self.rate_limited():return self.sendj({"ok":False,"error":"too many attempts"},429)
+            pair_cleanup();tok=secrets.token_hex(8)
+            with _pair_lock:_pair[tok]={"exp":time.time()+PAIR_TTL,"ical":None}
+            return self.sendj({"ok":True,"pair":tok,"expires_in":PAIR_TTL,"url":"https://dobbin-licence.onrender.com/c?pair="+tok})
+        if self.route=="/calendar/pair/submit":
+            pair_cleanup();tok=str(d.get("pair",""))
+            ical=valid_ical(d.get("ical_url",""))
+            if not ical:return self.sendj({"ok":False,"error":"That does not look like a secret iCal address"},400)
+            with _pair_lock:
+                e=_pair.get(tok)
+                if not e:return self.sendj({"ok":False,"error":"Pairing expired — scan the TV QR code again"},410)
+                if e["ical"]:return self.sendj({"ok":False,"error":"Already submitted"},409)
+                e["ical"]=ical
+            return self.sendj({"ok":True})
+        if self.route=="/calendar/pair/poll":
+            pair_cleanup();tok=str(d.get("pair",""))
+            with _pair_lock:
+                e=_pair.get(tok)
+                if not e:return self.sendj({"ok":False,"error":"expired"},410)
+                if not e["ical"]:return self.sendj({"ok":True,"status":"waiting"})
+                ical=e["ical"];del _pair[tok]  # one-time: delete on delivery
+            return self.sendj({"ok":True,"status":"ready","ical_url":ical})
         if self.route in ("/orders","/api/orders"):return self.create_order(d)
         if self.route=="/owner/login":
             ip=(self.headers.get("X-Forwarded-For") or self.client_address[0]).split(",")[0].strip()
