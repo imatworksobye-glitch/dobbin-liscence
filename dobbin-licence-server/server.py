@@ -200,13 +200,17 @@ class H(BaseHTTPRequestHandler):
             b=b"DOBBIN Screen licence + orders service. Order: /order  Owner: /owner  Health: /health"
             self.send_response(200);self.send_header("Content-Type","text/plain");self.send_header("Content-Length",str(len(b)));self.end_headers();self.wfile.write(b)
         else:self.sendj({"ok":False,"error":"not found"},404)
-    def rate_limited(self):
+    def rate_limited(self,bucket="orders",limit=5,window=3600):
+        # Separate buckets: pairing must not share the strict 5/hour order
+        # limit (TV retries/reopens exhausted it and pairing got 429s).
         ip=(self.headers.get("X-Forwarded-For") or self.client_address[0]).split(",")[0].strip()
-        now=time.time()
+        key=(bucket,ip);now=time.time()
         with _hits_lock:
-            _hits[ip]=[t for t in _hits.get(ip,[]) if now-t<3600]
-            if len(_hits[ip])>=5:return True
-            _hits[ip].append(now);return False
+            if len(_hits)>10000:  # bound memory: drop fully-expired buckets
+                for k in [k for k,v in _hits.items() if not v or now-max(v)>=3600]: del _hits[k]
+            _hits[key]=[t for t in _hits.get(key,[]) if now-t<window]
+            if len(_hits[key])>=limit:return True
+            _hits[key].append(now);return False
     def create_order(self,d):
         if str(d.get("website","")).strip():  # honeypot: pretend success, store nothing
             return self.sendj({"ok":True,"order_id":make_order_id()})
@@ -241,11 +245,16 @@ class H(BaseHTTPRequestHandler):
         except Exception:return self.sendj({"ok":False,"error":"bad json"},400)
         if not isinstance(d,dict):return self.sendj({"ok":False,"error":"bad json"},400)
         if self.route=="/calendar/pair/start":
-            if self.rate_limited():return self.sendj({"ok":False,"error":"too many attempts"},429)
+            # Generous: reopening Calendar / Render-wake retries mint fresh
+            # codes. 30 starts per 10 min per IP still bounds abuse.
+            if self.rate_limited("pair_start",30,600):return self.sendj({"ok":False,"error":"too many pairing attempts — wait a few minutes and reopen Calendar","retry_after":600},429)
             pair_cleanup();tok=secrets.token_hex(8)
-            with _pair_lock:_pair[tok]={"exp":time.time()+PAIR_TTL,"ical":None}
+            with _pair_lock:
+                if len(_pair)>=2000:return self.sendj({"ok":False,"error":"pairing busy — try again shortly","retry_after":60},429)
+                _pair[tok]={"exp":time.time()+PAIR_TTL,"ical":None}
             return self.sendj({"ok":True,"pair":tok,"expires_in":PAIR_TTL,"url":"https://dobbin-licence.onrender.com/c?pair="+tok})
         if self.route=="/calendar/pair/submit":
+            if self.rate_limited("pair_submit",60,600):return self.sendj({"ok":False,"error":"too many attempts — scan the TV QR again shortly","retry_after":600},429)
             pair_cleanup();tok=str(d.get("pair",""))
             ical=valid_ical(d.get("ical_url",""))
             if not ical:return self.sendj({"ok":False,"error":"That does not look like a secret iCal address"},400)
@@ -256,6 +265,9 @@ class H(BaseHTTPRequestHandler):
                 e["ical"]=ical
             return self.sendj({"ok":True})
         if self.route=="/calendar/pair/poll":
+            # TV polls every ~3s (200/10min); allow several TVs/retries on
+            # one household IP. 900/10min still slows token guessing.
+            if self.rate_limited("pair_poll",900,600):return self.sendj({"ok":False,"error":"too many attempts","retry_after":600},429)
             pair_cleanup();tok=str(d.get("pair",""))
             with _pair_lock:
                 e=_pair.get(tok)
