@@ -135,6 +135,9 @@ def email_order(order):
         c.close()
     except Exception:pass
 
+# Embedded fallback so /c never 500s if the html file is missing from the image.
+CALENDAR_PAIR_HTML='<!doctype html><html lang="en"><head><meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1">\n<title>Link calendar to DOBBIN Screen</title>\n<style>body{font-family:-apple-system,system-ui,sans-serif;background:#0b1220;color:#fff;margin:0;padding:24px}main{max-width:560px;margin:auto}h1{font-size:28px}p,li{line-height:1.5;color:#dbe4f3}textarea{width:100%;box-sizing:border-box;min-height:90px;border-radius:12px;padding:14px;font-size:16px}button,a.btn{display:block;width:100%;box-sizing:border-box;text-align:center;background:#2563eb;color:#fff;border:0;border-radius:12px;padding:16px;font-size:18px;margin:14px 0;text-decoration:none}button{background:#16a34a}.warn{color:#fbbf24}#msg{font-weight:700}</style></head>\n<body><main><h1>Link your calendar 📅</h1>\n<p>Your TV is waiting. Paste your calendar\'s <b>secret iCal address</b> below and tap Send — it goes straight to your TV and is deleted from the server.</p>\n<ol><li>Tap the button below and sign in (use <b>Desktop mode</b> if it opens the app).</li>\n<li>Gear ⚙️ → Settings → Settings for my calendars → your calendar.</li>\n<li>Scroll to <b>Integrate calendar</b> → copy <b>“Secret address in iCal format”</b>.</li>\n<li>Come back here, paste it, tap Send to TV.</li></ol>\n<a class="btn" href="https://calendar.google.com/calendar/u/0/r/settings" target="_blank" rel="noopener">Open Google Calendar settings</a>\n<textarea id="ical" placeholder="Paste secret iCal address here (https://calendar.google.com/calendar/ical/…)"></textarea>\n<button id="send">Send to TV</button><p id="msg"></p>\n<p class="warn">⚠️ The secret address is like a password — anyone with it can read your calendar. It\'s sent once to your TV, never stored on the server, and this link expires in 10 minutes.</p>\n<script>\nconst pair=new URLSearchParams(location.search).get(\'pair\')||\'\';\nconst msg=document.getElementById(\'msg\');\nif(!pair)msg.textContent=\'Missing pairing code — scan the QR on your TV again.\';\ndocument.getElementById(\'send\').onclick=async()=>{\n const v=document.getElementById(\'ical\').value.trim();\n if(!v){msg.textContent=\'Paste the secret iCal address first.\';return;}\n msg.textContent=\'Sending…\';\n try{const r=await fetch(\'/calendar/pair/submit\',{method:\'POST\',headers:{\'Content-Type\':\'application/json\'},body:JSON.stringify({pair:pair,ical_url:v})});\n const j=await r.json();\n if(j.ok){msg.textContent=\'✅ Sent! Check your TV — calendar should connect now.\';document.getElementById(\'ical\').value=\'\';}\n else msg.textContent=\'❌ \'+(j.error||\'Failed — scan the TV QR again.\');\n }catch(e){msg.textContent=\'❌ Could not reach server. Try again.\';}\n};\n</script></main></body></html>\n'
+
 class H(BaseHTTPRequestHandler):
     def log_message(self,*a): pass
     @property
@@ -149,13 +152,18 @@ class H(BaseHTTPRequestHandler):
         b=json.dumps(o).encode();self.send_response(code);self.cors()
         self.send_header("Content-Type","application/json");self.send_header("Cache-Control","no-store")
         self.send_header("Content-Length",str(len(b)));self.end_headers();self.wfile.write(b)
-    def send_html_file(self,name):
-        path=os.path.join(os.path.dirname(__file__),name)
-        try:b=open(path,"rb").read()
-        except OSError:return self.sendj({"ok":False,"error":"page missing"},500)
+    def send_html_bytes(self,b):
+        if isinstance(b,str):b=b.encode()
         self.send_response(200);self.cors();self.send_header("Content-Type","text/html; charset=utf-8")
         self.send_header("Cache-Control","no-store");self.send_header("X-Content-Type-Options","nosniff")
         self.send_header("Content-Length",str(len(b)));self.end_headers();self.wfile.write(b)
+    def send_html_file(self,name,fallback=None):
+        path=os.path.join(os.path.dirname(__file__),name)
+        try:b=open(path,"rb").read()
+        except OSError:
+            if fallback is None:return self.sendj({"ok":False,"error":"page missing"},500)
+            b=fallback
+        return self.send_html_bytes(b)
     def do_OPTIONS(self):
         self.send_response(204);self.cors();self.send_header("Content-Length","0");self.end_headers()
     def admin_ok(self):
@@ -174,7 +182,7 @@ class H(BaseHTTPRequestHandler):
             except Exception as e:self.sendj({"ok":False,"error":type(e).__name__},500)
         elif self.route in ("/order","/orders"):self.send_html_file("order.html")
         elif self.route in ("/owner","/admin"):self.send_html_file("owner.html")
-        elif self.route in ("/calendar/link","/c"):self.send_html_file("calendar_pair.html")
+        elif self.route in ("/calendar/link","/c"):self.send_html_file("calendar_pair.html",fallback=CALENDAR_PAIR_HTML)
         elif self.route=="/admin/orders":
             if not self.owner_ok():return self.sendj({"ok":False,"error":"unauthorized"},401)
             status=(parse_qs(urlparse(self.path).query).get("status") or [""])[0]
