@@ -142,7 +142,7 @@ class H(BaseHTTPRequestHandler):
         auth=self.headers.get("Authorization","")
         return self.admin_ok() or (auth.startswith("Bearer ") and owner_session_ok(auth[7:].strip()))
     def do_GET(self):
-        if self.route in ("/tv","/download"):self.send_response(302);self.send_header("Location","https://imatworksobye-glitch.github.io/dobbin-liscence/");self.send_header("Cache-Control","no-store");self.end_headers()
+       if self.route in ("/tv","/download"):self.send_response(302);self.send_header("Location","https://imatworksobye-glitch.github.io/dobbin-liscence/");self.send_header("Cache-Control","no-store");self.end_headers()
       if self.route=="/health":
             try:
                 c=db();c.execute("SELECT 1");c.close()
