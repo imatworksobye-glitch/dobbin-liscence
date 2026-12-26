@@ -245,8 +245,8 @@ class H(BaseHTTPRequestHandler):
                 c.close();return self.sendj({"ok":True,"added":added})
         if self.route in ("/admin/revoke","/admin/reset"):
                 code=str(d.get("code",""))
-        if self.route.endswith("revoke"):c.execute(q("UPDATE licences SET status='revoked' WHERE code_hash=?"),(h(code),))
-                else:c.execute(q("UPDATE licences SET device_id=NULL,status='unused',activated=NULL WHERE code_hash=?"),(h(code),))
+            if self.route.endswith("revoke"):c.execute(q("UPDATE licences SET status='revoked' WHERE code_hash=?"),(h(code),))
+            else:c.execute(q("UPDATE licences SET device_id=NULL,status='unused',activated=NULL WHERE code_hash=?"),(h(code),))
                 if not PG:c.commit()
                 c.close();return self.sendj({"ok":True})
         if self.route=="/admin/stats":
