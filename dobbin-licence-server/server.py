@@ -30,7 +30,7 @@ if not SECRET:
     if not os.path.exists(p):
         open(p,"w").write(SECRET);os.chmod(p,0o600)
 PG=bool(DATABASE_URL)
-PACKAGES={"file":("File",15),"custom":("Custom",30),"in_home":("In-Home",100)}
+PACKAGES={"file":("File",15),"custom":("Custom",30)}  # online only
 STATUSES={"new","contacted","paid","done","cancelled"}
 EMAIL_RE=re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _hits={};_hits_lock=threading.Lock()
