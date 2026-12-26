@@ -29,7 +29,7 @@
 <script>
 (function(){
   var ua=navigator.userAgent||'';
-  var isTV=/Android TV|GoogleTV|SmartTV|SMART-TV|Bravia|BRAVIA|Tizen|WebOS|webOS|HbbTV|NetCast|Vidaa|Roku|Fire TV|AFT[A-Z0-9]|AppleTV|Chromecast|CrKey|Philips|Hisense|TCL|TV\//i.test(ua);
+  var isDownloader=/Downloader/i.test(ua); var isTVUA=/Downloader|Android[ -]?TV|Google[ -]?TV|Smart[ -]?TV|SMART-TV|Bravia|BRAVIA|Tizen|WebOS|webOS|HbbTV|NetCast|Vidaa|Roku|Fire[ -]?TV|AFT[A-Z0-9]|AppleTV|Chromecast|CrKey|Philips|Hisense|TCL|TV Box|TV\/|\bTV\b|Leanback|Android.*\bTV\b/i.test(ua); var isAndroid=/Android/i.test(ua); var isPhone=/Mobile|iPhone|iPod|Windows Phone/i.test(ua); var isDesktopOS=/Windows NT|Macintosh|Mac OS X|CrOS|X11/i.test(ua); var largeScreen=Math.max(window.screen?screen.width:0,window.innerWidth||0)>=1280; var noTouch=!(('ontouchstart' in window)||(navigator.maxTouchPoints>0)); var isTV=isDownloader||isTVUA||(isAndroid&&!isPhone&&(largeScreen||noTouch))||(largeScreen&&noTouch&&!isDesktopOS&&!isPhone&&!/iPad|Tablet/i.test(ua));
   if(!isTV){
     var dl=document.getElementById('dl');
     var msg=document.getElementById('device-msg');
