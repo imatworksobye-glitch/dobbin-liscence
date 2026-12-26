@@ -142,7 +142,7 @@ class H(BaseHTTPRequestHandler):
         auth=self.headers.get("Authorization","")
         return self.admin_ok() or (auth.startswith("Bearer ") and owner_session_ok(auth[7:].strip()))
     def do_GET(self):
-          if self.route in ("/tv","/download"):self.send_response(302);self.send_header("Location","https://imatworksobye-glitch.github.io/dobbin-liscence/");self.send_header("Cache-Control","no-store");self.end_headers();return
+         if self.route in ("/tv","/download"):self.send_response(302);self.send_header("Location","https://imatworksobye-glitch.github.io/dobbin-liscence/");self.send_header("Cache-Control","no-store");self.end_headers();return
         if self.route=="/health":
             try:
                 c=db();c.execute("SELECT 1");c.close()
@@ -210,7 +210,7 @@ class H(BaseHTTPRequestHandler):
         try:d=json.loads(self.rfile.read(int(self.headers.get("Content-Length",0))) or b"{}")
         except Exception:return self.sendj({"ok":False,"error":"bad json"},400)
         if not isinstance(d,dict):return self.sendj({"ok":False,"error":"bad json"},400)
-          if self.route in ("/orders","/api/orders"):return self.create_order(d)
+         if self.route in ("/orders","/api/orders"):return self.create_order(d)
         if self.route=="/owner/login":
             ip=(self.headers.get("X-Forwarded-For") or self.client_address[0]).split(",")[0].strip()
             if login_rate_limited(ip):return self.sendj({"ok":False,"error":"too many attempts — try again later"},429)
@@ -243,7 +243,7 @@ class H(BaseHTTPRequestHandler):
                         except Exception:pass
                 if not PG:c.commit()
                 c.close();return self.sendj({"ok":True,"added":added})
-              if self.route in ("/admin/revoke","/admin/reset"):
+             if self.route in ("/admin/revoke","/admin/reset"):
                 code=str(d.get("code",""))
                 if self.route.endswith("revoke"):c.execute(q("UPDATE licences SET status='revoked' WHERE code_hash=?"),(h(code),))
                 else:c.execute(q("UPDATE licences SET device_id=NULL,status='unused',activated=NULL WHERE code_hash=?"),(h(code),))
