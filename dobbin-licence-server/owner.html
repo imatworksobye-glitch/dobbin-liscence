@@ -12,19 +12,20 @@ button.ghost{background:rgba(255,255,255,.12);color:#fff}button:disabled{opacity
 .meta{color:#cbd5e1;line-height:1.55;margin-top:8px;white-space:pre-wrap;word-break:break-word}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 a{color:#93c5fd}.msg{color:#fca5a5;min-height:22px}
 </style></head><body><main class="wrap">
-<h1>DOBBIN Orders</h1><p class="sub">Owner only. Paste your admin token — it stays in this browser tab only (session storage), never in the page.</p>
+<h1>DOBBIN Orders</h1><p class="sub">Owner only. Enter your password — only a short session token stays in this browser tab (session storage), never the password.</p>
 <div class="bar">
-<input id="token" type="password" placeholder="Admin token" autocomplete="current-password">
+<input id="password" type="password" placeholder="Password" autocomplete="current-password">
 <select id="filter"><option value="">All orders</option><option>new</option><option>contacted</option><option>paid</option><option>done</option><option>cancelled</option></select>
-<button id="load">Load orders</button><button id="forget" class="ghost">Forget token</button>
+<button id="load">Log in</button><button id="forget" class="ghost">Log out</button>
 </div><div id="msg" class="msg"></div><div id="list"></div>
 </main><script>
 const API = location.hostname.endsWith('github.io') ? 'https://dobbin-licence.onrender.com' : '';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-$('token').value=sessionStorage.getItem('dobbin_admin_token')||'';
+let sessionToken=sessionStorage.getItem('dobbin_owner_session')||'';
+if(sessionToken)$('load').textContent='Load orders';
 async function api(path,opts={}){
-  const r=await fetch(API+path,{...opts,headers:{'Content-Type':'application/json','X-Admin-Token':$('token').value.trim(),...(opts.headers||{})}});
+  const r=await fetch(API+path,{...opts,headers:{'Content-Type':'application/json','Authorization':'Bearer '+sessionToken,...(opts.headers||{})}});
   const j=await r.json().catch(()=>({}));
   if(!r.ok||!j.ok) throw new Error(j.error||('HTTP '+r.status));
   return j;
@@ -32,7 +33,14 @@ async function api(path,opts={}){
 async function load(){
   $('msg').textContent='Loading… (server may take ~50s to wake)';
   try{
-    sessionStorage.setItem('dobbin_admin_token',$('token').value.trim());
+    if($('password').value){
+      const lr=await fetch(API+'/owner/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:$('password').value})});
+      const lj=await lr.json().catch(()=>({}));
+      if(!lr.ok||!lj.ok) throw new Error(lj.error||'wrong password');
+      sessionToken=lj.token;sessionStorage.setItem('dobbin_owner_session',sessionToken);
+      $('password').value='';$('load').textContent='Load orders';
+    }
+    if(!sessionToken) throw new Error('Enter your password.');
     const q=$('filter').value?('?status='+encodeURIComponent($('filter').value)):'';
     const j=await api('/admin/orders'+q);
     $('msg').textContent=j.orders.length?(''):'No orders yet.';
@@ -47,9 +55,9 @@ ${o.notes?'Notes: '+esc(o.notes)+'\n':''}${new Date(o.created*1000).toLocaleStri
       try{await api('/admin/orders/update',{method:'POST',body:JSON.stringify({id:b.dataset.id,status:b.dataset.status})});load();}
       catch(e){$('msg').textContent=e.message;b.disabled=false;}
     });
-  }catch(e){$('msg').textContent=e.message==='unauthorized'?'Wrong token.':e.message;$('list').innerHTML='';}
+  }catch(e){$('msg').textContent=e.message==='unauthorized'?'Session expired — enter your password again.':e.message;if(e.message==='unauthorized'){sessionToken='';sessionStorage.removeItem('dobbin_owner_session');$('load').textContent='Log in';}$('list').innerHTML='';}
 }
-$('load').onclick=load;$('filter').onchange=()=>{if($('token').value)load();};
-$('forget').onclick=()=>{sessionStorage.removeItem('dobbin_admin_token');$('token').value='';$('list').innerHTML='';};
-if($('token').value)load();
+$('load').onclick=load;$('password').onkeydown=e=>{if(e.key==='Enter')load();};$('filter').onchange=()=>{if(sessionToken)load();};
+$('forget').onclick=()=>{sessionStorage.removeItem('dobbin_owner_session');sessionToken='';$('password').value='';$('list').innerHTML='';$('load').textContent='Log in';$('msg').textContent='Logged out.';};
+if(sessionToken)load();
 </script></body></html>

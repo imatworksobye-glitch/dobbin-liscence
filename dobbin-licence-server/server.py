@@ -3,10 +3,12 @@
 
 Licence: POST /activate, /validate; admin generate/import/revoke/reset/stats.
 Orders:  GET /order (public form), POST /orders (no account),
-         GET /owner (token page), GET /admin/orders, POST /admin/orders/update.
+         GET /owner (password page), POST /owner/login,
+         GET /admin/orders, POST /admin/orders/update.
 Storage: Neon Postgres via DATABASE_URL (persistent), SQLite fallback for local tests.
 Optional email: set SMTP_HOST/SMTP_PORT/SMTP_USER/SMTP_PASS/SMTP_FROM + OWNER_EMAIL.
-No secrets in code; all from environment.
+Owner password is stored only as a PBKDF2 hash below (override with
+OWNER_PASSWORD_HASH env to rotate); other secrets come from environment.
 """
 import hashlib,hmac,json,os,re,secrets,smtplib,sqlite3,threading,time
 from email.message import EmailMessage
@@ -17,6 +19,9 @@ DATABASE_URL=os.environ.get("DATABASE_URL","").strip()
 DB=os.environ.get("LICENCE_DB",os.path.join(os.path.dirname(__file__),"licences.db"))
 SECRET=os.environ.get("LICENCE_SECRET","")
 ADMIN_TOKEN=os.environ.get("ADMIN_TOKEN","")
+# PBKDF2-HMAC-SHA256 hash of the owner password (plaintext never stored).
+OWNER_PASSWORD_HASH=os.environ.get("OWNER_PASSWORD_HASH",
+    "pbkdf2_sha256$600000$48a97cae1a0f8841e6dfa8fe62144833$30bd99873687da7194dce9fd1c8bfeb7f0ef0f082fbce615bdb6bcaf556d8f51").strip()
 OWNER_EMAIL=os.environ.get("OWNER_EMAIL","").strip()
 ALLOWED_ORIGIN=os.environ.get("ALLOWED_ORIGIN","https://imatworksobye-glitch.github.io").strip()
 if not SECRET:
@@ -52,6 +57,33 @@ def make_code():
 def make_order_id():
     a="ABCDEFGHJKMNPQRSTUVWXYZ23456789"
     return "DOB-"+"".join(secrets.choice(a) for _ in range(6))
+def owner_password_ok(pw):
+    try:
+        algo,iters,salt_hex,hash_hex=OWNER_PASSWORD_HASH.split("$")
+        if algo!="pbkdf2_sha256":return False
+        dk=hashlib.pbkdf2_hmac("sha256",str(pw).encode(),bytes.fromhex(salt_hex),int(iters))
+        return hmac.compare_digest(dk.hex(),hash_hex)
+    except Exception:
+        return False
+def owner_session_token():
+    exp=str(int(time.time())+12*3600)
+    sig=hmac.new(SECRET.encode(),f"owner:{exp}".encode(),hashlib.sha256).hexdigest()
+    return f"{exp}.{sig}"
+def owner_session_ok(token):
+    try:
+        exp,sig=str(token).split(".",1)
+        if int(exp)<time.time():return False
+        want=hmac.new(SECRET.encode(),f"owner:{exp}".encode(),hashlib.sha256).hexdigest()
+        return hmac.compare_digest(sig,want)
+    except Exception:
+        return False
+_login_hits={}
+def login_rate_limited(ip):
+    now=time.time()
+    with _hits_lock:
+        _login_hits[ip]=[t for t in _login_hits.get(ip,[]) if now-t<3600]
+        if len(_login_hits[ip])>=10:return True
+        _login_hits[ip].append(now);return False
 
 def smtp_configured():
     return bool(os.environ.get("SMTP_HOST") and os.environ.get("SMTP_FROM") and OWNER_EMAIL)
@@ -89,7 +121,7 @@ class H(BaseHTTPRequestHandler):
         if self.headers.get("Origin")==ALLOWED_ORIGIN:
             self.send_header("Access-Control-Allow-Origin",ALLOWED_ORIGIN)
             self.send_header("Access-Control-Allow-Methods","GET,POST,OPTIONS")
-            self.send_header("Access-Control-Allow-Headers","Content-Type,X-Admin-Token")
+            self.send_header("Access-Control-Allow-Headers","Content-Type,X-Admin-Token,Authorization")
             self.send_header("Vary","Origin")
     def sendj(self,o,code=200):
         b=json.dumps(o).encode();self.send_response(code);self.cors()
@@ -106,18 +138,22 @@ class H(BaseHTTPRequestHandler):
         self.send_response(204);self.cors();self.send_header("Content-Length","0");self.end_headers()
     def admin_ok(self):
         return bool(ADMIN_TOKEN) and hmac.compare_digest(self.headers.get("X-Admin-Token",""),ADMIN_TOKEN)
+    def owner_ok(self):
+        auth=self.headers.get("Authorization","")
+        return self.admin_ok() or (auth.startswith("Bearer ") and owner_session_ok(auth[7:].strip()))
     def do_GET(self):
         if self.route=="/health":
             try:
                 c=db();c.execute("SELECT 1");c.close()
                 self.sendj({"ok":True,"service":"dobbin-licence","storage":"postgres" if PG else "sqlite","persistent":PG,
                             "secret_configured":bool(os.environ.get("LICENCE_SECRET")),"admin_configured":bool(ADMIN_TOKEN),
+                            "owner_password_configured":bool(OWNER_PASSWORD_HASH),
                             "orders":True,"email_configured":smtp_configured()})
             except Exception as e:self.sendj({"ok":False,"error":type(e).__name__},500)
         elif self.route in ("/order","/orders"):self.send_html_file("order.html")
         elif self.route in ("/owner","/admin"):self.send_html_file("owner.html")
         elif self.route=="/admin/orders":
-            if not self.admin_ok():return self.sendj({"ok":False,"error":"unauthorized"},401)
+            if not self.owner_ok():return self.sendj({"ok":False,"error":"unauthorized"},401)
             status=(parse_qs(urlparse(self.path).query).get("status") or [""])[0]
             c=db()
             if status in STATUSES:
@@ -174,8 +210,15 @@ class H(BaseHTTPRequestHandler):
         except Exception:return self.sendj({"ok":False,"error":"bad json"},400)
         if not isinstance(d,dict):return self.sendj({"ok":False,"error":"bad json"},400)
         if self.route in ("/orders","/api/orders"):return self.create_order(d)
+        if self.route=="/owner/login":
+            ip=(self.headers.get("X-Forwarded-For") or self.client_address[0]).split(",")[0].strip()
+            if login_rate_limited(ip):return self.sendj({"ok":False,"error":"too many attempts — try again later"},429)
+            if not owner_password_ok(d.get("password","")):return self.sendj({"ok":False,"error":"wrong password"},401)
+            return self.sendj({"ok":True,"token":owner_session_token(),"expires_in":12*3600})
         if self.route.startswith("/admin/"):
-            if not self.admin_ok():return self.sendj({"ok":False,"error":"unauthorized"},401)
+            # Owner password session may manage orders; licence admin stays token-only.
+            allowed=self.owner_ok() if self.route=="/admin/orders/update" else self.admin_ok()
+            if not allowed:return self.sendj({"ok":False,"error":"unauthorized"},401)
             c=db()
             if self.route=="/admin/orders/update":
                 oid=str(d.get("id","")).strip();status=str(d.get("status","")).strip()
