@@ -1,0 +1,29 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Link calendar to DOBBIN Screen</title>
+<style>body{font-family:-apple-system,system-ui,sans-serif;background:#0b1220;color:#fff;margin:0;padding:24px}main{max-width:560px;margin:auto}h1{font-size:28px}p,li{line-height:1.5;color:#dbe4f3}textarea{width:100%;box-sizing:border-box;min-height:90px;border-radius:12px;padding:14px;font-size:16px}button,a.btn{display:block;width:100%;box-sizing:border-box;text-align:center;background:#2563eb;color:#fff;border:0;border-radius:12px;padding:16px;font-size:18px;margin:14px 0;text-decoration:none}button{background:#16a34a}.warn{color:#fbbf24}#msg{font-weight:700}</style></head>
+<body><main><h1>Link your calendar 📅</h1>
+<p>Your TV is waiting. Paste your calendar's <b>secret iCal address</b> below and tap Send — it goes straight to your TV and is deleted from the server.</p>
+<ol><li>Tap the button below and sign in (use <b>Desktop mode</b> if it opens the app).</li>
+<li>Gear ⚙️ → Settings → Settings for my calendars → your calendar.</li>
+<li>Scroll to <b>Integrate calendar</b> → copy <b>“Secret address in iCal format”</b>.</li>
+<li>Come back here, paste it, tap Send to TV.</li></ol>
+<a class="btn" href="https://calendar.google.com/calendar/u/0/r/settings" target="_blank" rel="noopener">Open Google Calendar settings</a>
+<textarea id="ical" placeholder="Paste secret iCal address here (https://calendar.google.com/calendar/ical/…)"></textarea>
+<button id="send">Send to TV</button><p id="msg"></p>
+<p class="warn">⚠️ The secret address is like a password — anyone with it can read your calendar. It's sent once to your TV, never stored on the server, and this link expires in 10 minutes.</p>
+<script>
+const pair=new URLSearchParams(location.search).get('pair')||'';
+const msg=document.getElementById('msg');
+if(!pair)msg.textContent='Missing pairing code — scan the QR on your TV again.';
+document.getElementById('send').onclick=async()=>{
+ const v=document.getElementById('ical').value.trim();
+ if(!v){msg.textContent='Paste the secret iCal address first.';return;}
+ msg.textContent='Sending…';
+ try{const r=await fetch('/calendar/pair/submit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pair:pair,ical_url:v})});
+ const j=await r.json();
+ if(j.ok){msg.textContent='✅ Sent! Check your TV — calendar should connect now.';document.getElementById('ical').value='';}
+ else msg.textContent='❌ '+(j.error||'Failed — scan the TV QR again.');
+ }catch(e){msg.textContent='❌ Could not reach server. Try again.';}
+};
+</script></main></body></html>
