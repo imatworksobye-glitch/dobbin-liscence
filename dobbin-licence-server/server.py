@@ -30,7 +30,7 @@ if not SECRET:
     if not os.path.exists(p):
         open(p,"w").write(SECRET);os.chmod(p,0o600)
 PG=bool(DATABASE_URL)
-PACKAGES={"file":("File",15),"custom":("Custom",30)}  # online only
+PACKAGES={"file":("File",15),"custom":("Custom",30),"in_home":("In-Home",100)}
 STATUSES={"new","contacted","paid","done","cancelled"}
 EMAIL_RE=re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _hits={};_hits_lock=threading.Lock()
@@ -142,7 +142,6 @@ class H(BaseHTTPRequestHandler):
         auth=self.headers.get("Authorization","")
         return self.admin_ok() or (auth.startswith("Bearer ") and owner_session_ok(auth[7:].strip()))
     def do_GET(self):
-        if self.route in ("/tv","/download"):self.send_response(302);self.send_header("Location","https://imatworksobye-glitch.github.io/dobbin-liscence/");self.send_header("Cache-Control","no-store");self.end_headers();return
         if self.route=="/health":
             try:
                 c=db();c.execute("SELECT 1");c.close()
@@ -221,7 +220,7 @@ class H(BaseHTTPRequestHandler):
             allowed=self.owner_ok() if self.route=="/admin/orders/update" else self.admin_ok()
             if not allowed:return self.sendj({"ok":False,"error":"unauthorized"},401)
             c=db()
-        if self.route=="/admin/orders/update":
+            if self.route=="/admin/orders/update":
                 oid=str(d.get("id","")).strip();status=str(d.get("status","")).strip()
                 if status not in STATUSES:c.close();return self.sendj({"ok":False,"error":"bad status"},400)
                 cur=c.execute(q("UPDATE orders SET status=?,updated=? WHERE id=?"),(status,time.time(),oid))
@@ -229,13 +228,13 @@ class H(BaseHTTPRequestHandler):
                 changed=getattr(cur,"rowcount",0);c.close()
                 if not changed:return self.sendj({"ok":False,"error":"order not found"},404)
                 return self.sendj({"ok":True,"id":oid,"status":status})
-        if self.route=="/admin/generate":
+            if self.route=="/admin/generate":
                 n=max(1,min(100,int(d.get("count",1))));codes=[]
                 for _ in range(n):
                     code=make_code();c.execute(q("INSERT INTO licences(code_hash,device_id,status,created,activated,note) VALUES(?,NULL,'unused',?,NULL,?)"),(h(code),time.time(),str(d.get("note",""))));codes.append(code)
                 if not PG:c.commit()
                 c.close();return self.sendj({"ok":True,"codes":codes})
-        if self.route=="/admin/import":
+            if self.route=="/admin/import":
                 added=0
                 for x in d.get("hashes",[]):
                     if isinstance(x,str) and len(x)==64:
@@ -243,13 +242,13 @@ class H(BaseHTTPRequestHandler):
                         except Exception:pass
                 if not PG:c.commit()
                 c.close();return self.sendj({"ok":True,"added":added})
-        if self.route in ("/admin/revoke","/admin/reset"):
+            if self.route in ("/admin/revoke","/admin/reset"):
                 code=str(d.get("code",""))
-        if self.route.endswith("revoke"):c.execute(q("UPDATE licences SET status='revoked' WHERE code_hash=?"),(h(code),))
-        else:c.execute(q("UPDATE licences SET device_id=NULL,status='unused',activated=NULL WHERE code_hash=?"),(h(code),))
+                if self.route.endswith("revoke"):c.execute(q("UPDATE licences SET status='revoked' WHERE code_hash=?"),(h(code),))
+                else:c.execute(q("UPDATE licences SET device_id=NULL,status='unused',activated=NULL WHERE code_hash=?"),(h(code),))
                 if not PG:c.commit()
                 c.close();return self.sendj({"ok":True})
-        if self.route=="/admin/stats":
+            if self.route=="/admin/stats":
                 rows=c.execute("SELECT status,COUNT(*) AS n FROM licences GROUP BY status").fetchall()
                 orows=c.execute("SELECT status,COUNT(*) AS n FROM orders GROUP BY status").fetchall();c.close()
                 return self.sendj({"ok":True,"stats":{r["status"]:r["n"] for r in rows},
