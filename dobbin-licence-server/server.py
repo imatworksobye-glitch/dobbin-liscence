@@ -142,7 +142,8 @@ class H(BaseHTTPRequestHandler):
         auth=self.headers.get("Authorization","")
         return self.admin_ok() or (auth.startswith("Bearer ") and owner_session_ok(auth[7:].strip()))
     def do_GET(self):
-        if self.route=="/health":
+        if self.route in ("/tv","/download"):self.send_response(302);self.send_header("Location","https://imatworksobye-glitch.github.io/dobbin-liscence/");self.send_header("Cache-Control","no-store");self.end_headers()
+           elif self.route=="/health":
             try:
                 c=db();c.execute("SELECT 1");c.close()
                 self.sendj({"ok":True,"service":"dobbin-licence","storage":"postgres" if PG else "sqlite","persistent":PG,
@@ -150,7 +151,6 @@ class H(BaseHTTPRequestHandler):
                             "owner_password_configured":bool(OWNER_PASSWORD_HASH),
                             "orders":True,"email_configured":smtp_configured()})
             except Exception as e:self.sendj({"ok":False,"error":type(e).__name__},500)
-         elif self.route in ("/tv","/download"):self.send_response(302);self.send_header("Location","https://imatworksobye-glitch.github.io/dobbin-liscence/");self.send_header("Cache-Control","no-store");self.end_headers()
          elif self.route in ("/order","/orders"):self.send_html_file("order.html")
         elif self.route in ("/owner","/admin"):self.send_html_file("owner.html")
         elif self.route=="/admin/orders":
