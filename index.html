@@ -1,11 +1,53 @@
 <!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <title>DOBBIN Screen</title>
-<style>body{font-family:system-ui;background:#0b1220;color:#fff;text-align:center;padding:48px 20px}a.btn{display:inline-block;background:#fff;color:#000;padding:16px 28px;border-radius:999px;text-decoration:none;font-weight:700}a.btn.disabled{background:#475569;color:#cbd5e1;cursor:not-allowed;pointer-events:none;opacity:.65}.card{max-width:640px;margin:auto;background:rgba(255,255,255,.08);padding:32px;border-radius:24px}#device-msg{display:none;background:rgba(245,158,11,.16);border:1px solid #f59e0b;color:#fde68a;padding:16px;border-radius:16px;font-weight:600}</style>
+<style>body{font-family:system-ui;background:#0b1220;color:#fff;text-align:center;padding:48px 20px}a.btn{display:inline-block;background:#fff;color:#000;padding:16px 28px;border-radius:999px;text-decoration:none;font-weight:700}a.btn.disabled{background:#475569;color:#cbd5e1;cursor:not-allowed;pointer-events:none;opacity:.65}.card{max-width:720px;margin:auto;background:rgba(255,255,255,.08);padding:32px;border-radius:24px}#device-msg{display:none;background:rgba(245,158,11,.16);border:1px solid #f59e0b;color:#fde68a;padding:16px;border-radius:16px;font-weight:600}#guide{display:none;text-align:left;line-height:1.55;margin-top:28px}#guide h2{text-align:center}#guide li{margin:10px 0}code{background:rgba(255,255,255,.14);padding:2px 7px;border-radius:6px;word-break:break-all}.note{background:rgba(255,255,255,.08);padding:14px 16px;border-radius:14px}</style>
 <div class=card><h1>DOBBIN Screen</h1><p>Apple TV-style home screen for Android / Google TV. Tested on TCL — other brands may vary. Samsung &amp; LG need a Google TV stick.</p>
 <p><b>File $15 · Custom $30 · In-Home $100</b></p>
 <p>Download works with a one-time activation code — one TV only.</p>
-<p id=device-msg>Downloads are only available on a TV. Please open this page on your TV to download DOBBIN Screen — PC and phone downloads are blocked.</p>
+<p id=device-msg>Downloads are only available on a TV. Please open this page on your TV to download DOBBIN Screen — PC and phone downloads are blocked. Follow the install guide below.</p>
 <a id=dl class=btn href="https://github.com/imatworksobye-glitch/dobbin-liscence/releases/latest/download/DOBBIN-Screen-OneFile.apk">Download APK</a>
+<section id=guide>
+<h2>Install guide</h2>
+<h3>Before you start — compatibility</h3>
+<p>DOBBIN Screen is for Android TV / Google TV. It has been tested on TCL; other Android / Google TV brands may vary. Samsung (Tizen) and LG (webOS) TVs cannot install it directly — use a Google TV / Android TV stick or box plugged into the TV instead. You will need your one-time activation code and an internet connection on the TV.</p>
+<h3>Step 1 — Get Downloader on your TV</h3>
+<ol>
+<li>On your TV, open the Google Play Store.</li>
+<li>Search for <b>Downloader</b> and install it.</li>
+<li>If the TV asks, allow Downloader to install apps: <b>Settings → Apps → Special app access → Install unknown apps → Downloader → Allow</b>. Wording may vary slightly by brand.</li>
+</ol>
+<h3>Step 2 — Open this page on the TV</h3>
+<ol>
+<li>Open <b>Downloader</b> on the TV and choose its <b>Browser</b> option.</li>
+<li>Type this address exactly and press Go:<br><code>https://imatworksobye-glitch.github.io/dobbin-liscence/</code></li>
+<li>On the TV the <b>Download APK</b> button will be enabled. Select it and wait for the download to finish — do not turn the TV off.</li>
+</ol>
+<h3>Step 3 — Install DOBBIN Screen</h3>
+<ol>
+<li>When the download finishes, choose <b>Install</b> (or Open, then Install).</li>
+<li>If asked whether to allow installation from Downloader, choose <b>Allow / Settings</b>, turn it on, then go back and continue.</li>
+<li>Wait for “App installed”, then choose <b>Open</b>.</li>
+</ol>
+<h3>Step 4 — Activate</h3>
+<ol>
+<li>Open <b>DOBBIN Screen</b> on the TV.</li>
+<li>Enter your <b>one-time activation code</b> exactly as supplied and confirm.</li>
+<li>The code works on <b>one TV only</b>, so activate it on the TV you want to keep using. Keep the TV connected to the internet for activation.</li>
+</ol>
+<h3>Step 5 — Make DOBBIN your Home screen</h3>
+<ol>
+<li>If DOBBIN asks to become the Home app, accept / allow it.</li>
+<li>Otherwise go to <b>Settings → Apps → Default apps → Home app</b> and choose <b>DOBBIN Screen</b>. Menu names vary by brand.</li>
+<li>Press the <b>Home</b> button on your remote — DOBBIN should now appear.</li>
+</ol>
+<h3>Switching back to your old Home screen</h3>
+<ol>
+<li>Go to <b>Settings → Apps → Default apps → Home app</b>.</li>
+<li>Choose <b>Google TV Home</b> / <b>Android TV Home</b> (your TV's original home app).</li>
+<li>Press <b>Home</b> to check you are back. You can switch to DOBBIN again the same way, or uninstall DOBBIN from <b>Settings → Apps → DOBBIN Screen → Uninstall</b>.</li>
+</ol>
+<p class=note><b>Trouble?</b> Check the TV is online, re-type the address carefully in Downloader's Browser, and make sure Downloader is allowed to install unknown apps. If the button says “Download on your TV only”, you are on a PC or phone — open the page on the TV itself.</p>
+</section>
 <p>Install guide included with purchase.</p></div>
 <script>
 (function(){
@@ -14,7 +56,9 @@
   if(!isTV){
     var dl=document.getElementById('dl');
     var msg=document.getElementById('device-msg');
+    var guide=document.getElementById('guide');
     if(msg)msg.style.display='block';
+    if(guide)guide.style.display='block';
     if(dl){dl.removeAttribute('href');dl.classList.add('disabled');dl.setAttribute('aria-disabled','true');dl.textContent='Download on your TV only';dl.addEventListener('click',function(e){e.preventDefault();return false;});}
   }
 })();
