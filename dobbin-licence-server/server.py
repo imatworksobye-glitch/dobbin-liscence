@@ -150,8 +150,8 @@ class H(BaseHTTPRequestHandler):
                             "owner_password_configured":bool(OWNER_PASSWORD_HASH),
                             "orders":True,"email_configured":smtp_configured()})
             except Exception as e:self.sendj({"ok":False,"error":type(e).__name__},500)
-            elif self.route in ("/tv","/download"):self.send_response(302);self.send_header("Location","https://imatworksobye-glitch.github.io/dobbin-liscence/");self.send_header("Cache-Control","no-store");self.end_headers()
-            elif self.route in ("/order","/orders"):self.send_html_file("order.html")
+                  elif self.route in ("/tv","/download"):self.send_response(302);self.send_header("Location","https://imatworksobye-glitch.github.io/dobbin-liscence/");self.send_header("Cache-Control","no-store");self.end_headers()
+                  elif self.route in ("/order","/orders"):self.send_html_file("order.html")
         elif self.route in ("/owner","/admin"):self.send_html_file("owner.html")
         elif self.route=="/admin/orders":
             if not self.owner_ok():return self.sendj({"ok":False,"error":"unauthorized"},401)
