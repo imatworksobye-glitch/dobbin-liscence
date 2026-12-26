@@ -1,0 +1,51 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Order DOBBIN Screen</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:radial-gradient(1000px 600px at 20% 0,#27406e,#0b1220 60%);color:#fff;padding:32px 16px}
+.card{max-width:680px;margin:auto;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);border-radius:24px;padding:28px;backdrop-filter:blur(12px)}
+h1{margin:0 0 6px;font-size:34px}.sub{color:#cbd5e1;margin:0 0 22px;line-height:1.45}
+label{display:block;font-weight:650;margin:16px 0 6px}input,textarea{width:100%;padding:13px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.25);color:#fff;font:inherit}
+textarea{min-height:92px;resize:vertical}.pkgs{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.pkg{border:1px solid rgba(255,255,255,.25);border-radius:16px;padding:14px;cursor:pointer;background:rgba(0,0,0,.2)}
+.pkg:has(input:checked){border-color:#fff;background:rgba(255,255,255,.16)}.pkg b{display:block;font-size:20px}.pkg span{color:#cbd5e1;font-size:13px;line-height:1.35;display:block;margin-top:4px}
+.pkg input{width:auto}button{width:100%;margin-top:22px;padding:15px;border:0;border-radius:999px;background:#fff;color:#000;font:inherit;font-weight:800;cursor:pointer}
+button:disabled{opacity:.55}.msg{margin-top:16px;line-height:1.45}.ok{color:#86efac}.err{color:#fca5a5}.hp{position:absolute;left:-9999px}
+@media(max-width:560px){.pkgs{grid-template-columns:1fr}.card{padding:20px}}
+</style></head><body><main class="card">
+<h1>DOBBIN Screen</h1>
+<p class="sub">Apple TV-style home screen for Android / Google TV. Tested on TCL — other brands may vary. Samsung &amp; LG need a Google TV stick.<br>
+No account needed. Send an order and we’ll email you back to arrange payment, then send your download link and one-TV activation code.</p>
+<form id="f">
+<label>Your name<input name="name" required maxlength="80" autocomplete="name"></label>
+<label>Email<input name="email" type="email" required maxlength="160" autocomplete="email" placeholder="you@example.com"></label>
+<label>Package</label>
+<div class="pkgs">
+<label class="pkg"><input type="radio" name="package" value="file" required> <b>File $15</b><span>Download + guide. You install it.</span></label>
+<label class="pkg"><input type="radio" name="package" value="custom"> <b>Custom $30</b><span>Customised for you, then sent over.</span></label>
+<label class="pkg"><input type="radio" name="package" value="in_home"> <b>In-Home $100</b><span>Installed and set up at your place.</span></label>
+</div>
+<label>TV brand &amp; model<input name="tv" maxlength="120" placeholder="e.g. TCL 55C745 Google TV"></label>
+<label>Notes<textarea name="notes" maxlength="1000" placeholder="Anything we should know? Suburb for in-home, apps you want, questions…"></textarea></label>
+<input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+<button id="btn" type="submit">Send order</button>
+<div id="msg" class="msg" role="status"></div>
+</form></main>
+<script>
+const API = location.hostname.endsWith('github.io') ? 'https://dobbin-licence.onrender.com' : '';
+document.getElementById('f').addEventListener('submit', async e => {
+  e.preventDefault();
+  const btn=document.getElementById('btn'), msg=document.getElementById('msg');
+  const d=Object.fromEntries(new FormData(e.target).entries());
+  btn.disabled=true; btn.textContent='Sending…'; msg.textContent='First send can take up to a minute while the server wakes up.';
+  try{
+    const r=await fetch(API+'/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok||!j.ok) throw new Error(j.error||'Could not send order');
+    e.target.reset();
+    msg.className='msg ok';
+    msg.textContent='Order sent'+(j.order_id?' — reference '+j.order_id:'')+'. We’ll email you back to arrange payment and send your download/code.';
+  }catch(err){ msg.className='msg err'; msg.textContent=err.message+'. Please try again.'; }
+  btn.disabled=false; btn.textContent='Send order';
+});
+</script></body></html>
