@@ -221,7 +221,7 @@ class H(BaseHTTPRequestHandler):
             allowed=self.owner_ok() if self.route=="/admin/orders/update" else self.admin_ok()
             if not allowed:return self.sendj({"ok":False,"error":"unauthorized"},401)
             c=db()
-            if self.route=="/admin/orders/update":
+        if self.route=="/admin/orders/update":
                 oid=str(d.get("id","")).strip();status=str(d.get("status","")).strip()
                 if status not in STATUSES:c.close();return self.sendj({"ok":False,"error":"bad status"},400)
                 cur=c.execute(q("UPDATE orders SET status=?,updated=? WHERE id=?"),(status,time.time(),oid))
@@ -229,13 +229,13 @@ class H(BaseHTTPRequestHandler):
                 changed=getattr(cur,"rowcount",0);c.close()
                 if not changed:return self.sendj({"ok":False,"error":"order not found"},404)
                 return self.sendj({"ok":True,"id":oid,"status":status})
-            if self.route=="/admin/generate":
+        if self.route=="/admin/generate":
                 n=max(1,min(100,int(d.get("count",1))));codes=[]
                 for _ in range(n):
                     code=make_code();c.execute(q("INSERT INTO licences(code_hash,device_id,status,created,activated,note) VALUES(?,NULL,'unused',?,NULL,?)"),(h(code),time.time(),str(d.get("note",""))));codes.append(code)
                 if not PG:c.commit()
                 c.close();return self.sendj({"ok":True,"codes":codes})
-            if self.route=="/admin/import":
+        if self.route=="/admin/import":
                 added=0
                 for x in d.get("hashes",[]):
                     if isinstance(x,str) and len(x)==64:
@@ -245,11 +245,11 @@ class H(BaseHTTPRequestHandler):
                 c.close();return self.sendj({"ok":True,"added":added})
         if self.route in ("/admin/revoke","/admin/reset"):
                 code=str(d.get("code",""))
-                if self.route.endswith("revoke"):c.execute(q("UPDATE licences SET status='revoked' WHERE code_hash=?"),(h(code),))
+        if self.route.endswith("revoke"):c.execute(q("UPDATE licences SET status='revoked' WHERE code_hash=?"),(h(code),))
                 else:c.execute(q("UPDATE licences SET device_id=NULL,status='unused',activated=NULL WHERE code_hash=?"),(h(code),))
                 if not PG:c.commit()
                 c.close();return self.sendj({"ok":True})
-            if self.route=="/admin/stats":
+        if self.route=="/admin/stats":
                 rows=c.execute("SELECT status,COUNT(*) AS n FROM licences GROUP BY status").fetchall()
                 orows=c.execute("SELECT status,COUNT(*) AS n FROM orders GROUP BY status").fetchall();c.close()
                 return self.sendj({"ok":True,"stats":{r["status"]:r["n"] for r in rows},
